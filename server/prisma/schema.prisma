@@ -1,0 +1,188 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  firstName    String
+  lastName     String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  profile            Profile?
+  placementResult    PlacementResult?
+  learningPath       LearningPath?
+  challengeAttempts  ChallengeAttempt[]
+  testAttempts       SimulatedTestAttempt[]
+  xpTransactions     XPTransaction[]
+  companionMessages  CompanionMessage[]
+  scanAnalyses       ScanAnalysis[]
+}
+
+model Profile {
+  id              String   @id @default(cuid())
+  userId          String   @unique
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  avatarUrl       String?
+  language        String   @default("de")
+  specialty       String   @default("general_medicine") // general_medicine | dentistry
+  learningType    String   @default("balanced") // visual | auditory | reading | balanced
+  currentLevel    String   @default("B1") // A1 A2 B1 B2 C1 C2
+  totalXP         Int      @default(0)
+  streakDays      Int      @default(0)
+  lastActiveAt    DateTime @default(now())
+  onboardingDone  Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+model PlacementResult {
+  id                 String   @id @default(cuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  estimatedLevel     String   // A1 A2 B1 B2 C1 C2
+  confidence         Float    // 0.0 - 1.0
+  strengths          String   // JSON array stored as string
+  weaknesses         String   // JSON array stored as string
+  recommendedTrack   String   // general_medicine | dentistry
+  recommendedFirstUnit String
+  explanation        String
+  rawAnswers         String   // JSON stored as string
+  createdAt          DateTime @default(now())
+}
+
+model LearningPath {
+  id          String   @id @default(cuid())
+  userId      String   @unique
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  specialty   String   // general_medicine | dentistry
+  level       String   // estimated level
+  units       Unit[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Unit {
+  id             String   @id @default(cuid())
+  learningPathId String
+  learningPath   LearningPath @relation(fields: [learningPathId], references: [id], onDelete: Cascade)
+  order          Int
+  title          String
+  description    String
+  objective      String
+  xpReward       Int      @default(100)
+  status         String   @default("locked") // locked | available | in_progress | completed
+  challenges     Challenge[]
+  simulatedTest  SimulatedTest?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  @@index([learningPathId, order])
+}
+
+model Challenge {
+  id              String   @id @default(cuid())
+  unitId          String
+  unit            Unit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  order           Int
+  title           String
+  description     String
+  objective       String
+  type            String   // ai_speaking | multiple_choice | cloze | mixed
+  difficulty      String   @default("medium") // easy | medium | hard
+  content         String   // JSON: question data, options, prompts etc.
+  expectedOutcome String   // JSON: correct answers, evaluation criteria
+  xpReward        Int      @default(25)
+  status          String   @default("locked") // locked | available | in_progress | completed
+  attempts        ChallengeAttempt[]
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([unitId, order])
+}
+
+model ChallengeAttempt {
+  id           String   @id @default(cuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  challengeId  String
+  challenge    Challenge @relation(fields: [challengeId], references: [id], onDelete: Cascade)
+  answer       String   // JSON: user's response
+  score        Float    // 0.0 - 1.0
+  feedback     String   // JSON: AI feedback
+  xpEarned     Int      @default(0)
+  completedAt  DateTime @default(now())
+
+  @@index([userId, challengeId])
+}
+
+model SimulatedTest {
+  id          String   @id @default(cuid())
+  unitId      String   @unique
+  unit        Unit     @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  title       String
+  description String
+  duration    Int      @default(30) // minutes
+  content     String   // JSON: test structure
+  status      String   @default("locked") // locked | available | completed
+  attempts    SimulatedTestAttempt[]
+  createdAt   DateTime @default(now())
+}
+
+model SimulatedTestAttempt {
+  id              String   @id @default(cuid())
+  userId          String
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  simulatedTestId String
+  simulatedTest   SimulatedTest @relation(fields: [simulatedTestId], references: [id], onDelete: Cascade)
+  answers         String   // JSON
+  score           Float
+  feedback        String   // JSON: detailed feedback
+  weaknesses      String   // JSON
+  recommendations String   // JSON
+  xpEarned        Int      @default(0)
+  completedAt     DateTime @default(now())
+
+  @@index([userId, simulatedTestId])
+}
+
+model XPTransaction {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount    Int
+  source    String   // challenge | test | streak | bonus
+  sourceId  String?  // reference to challenge/test id
+  createdAt DateTime @default(now())
+
+  @@index([userId])
+}
+
+model CompanionMessage {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role      String   // user | assistant
+  content   String
+  createdAt DateTime @default(now())
+
+  @@index([userId, createdAt])
+}
+
+model ScanAnalysis {
+  id          String   @id @default(cuid())
+  userId      String
+  user        User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  inputText   String
+  analysis    String   // JSON: explanation, terms, suggestions
+  createdAt   DateTime @default(now())
+
+  @@index([userId])
+}
